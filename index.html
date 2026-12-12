@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PNC ROTC Unit Scanner</title>
+<style>
+:root{--bg:#f3f4ee;--card:#fff;--ink:#1d2419;--mut:#667060;--line:#d5d9cd;--acc:#3b5a2a;--ok:#2e7d32;--bad:#c0392b;--warn:#b7791f}
+@media(prefers-color-scheme:dark){:root{--bg:#141a11;--card:#1e271a;--ink:#e9eee4;--mut:#9aa693;--line:#33402d;--acc:#6f9a55;--ok:#6fcf74;--bad:#ff8a7a;--warn:#e0b04a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{background:var(--acc);color:#fff;padding:12px 16px}header b{display:block;font-size:1.05rem}header small{opacity:.85}
+main{max-width:640px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:.85rem;color:var(--mut);margin:8px 0 4px}input,select,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+input,select{width:100%}button{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600;cursor:pointer}button.alt{background:var(--card);color:var(--ink);border-color:var(--line)}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1 1 auto;width:auto}.hide{display:none!important}.note{color:var(--mut);font-size:.85rem}
+#view{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:1/1;max-height:60vh;width:100%}video{width:100%;height:100%;object-fit:cover;display:block}
+#view:after{content:"";position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}
+#res{border-radius:12px;padding:16px;text-align:center;font-weight:700;font-size:1.15rem;margin-top:12px;min-height:64px;display:flex;align-items:center;justify-content:center}
+#res.ok{background:rgba(46,125,50,.18);color:var(--ok)}#res.w{background:rgba(183,121,31,.18);color:var(--warn)}#res.no{background:rgba(192,57,43,.18);color:var(--bad)}#res.idle{background:var(--bg);color:var(--mut);font-weight:400;font-size:.95rem}
+table{width:100%;border-collapse:collapse;font-size:.9rem}td{padding:6px 4px;border-top:1px solid var(--line)}.err{color:var(--bad);font-size:.9rem;white-space:pre-line;margin-top:8px}
+</style></head><body>
+<header><b>PNC ROTC Unit Scanner</b><small id="who">Opening...</small></header>
+<main>
+<section id="vLoad" class="card"><h3 style="margin:0 0 6px">Opening the scanner...</h3><p class="note">Logging in and loading the Training Days. This can take a few seconds when many people are using the portal. Please wait.</p></section>
+<section id="vLogin" class="card hide">
+  <h3 style="margin:0 0 6px">Log in</h3><p class="note">Use your portal username and password (same as the portal).</p>
+  <div id="apiRow"><label for="api">Portal address (ends with /exec)</label><input id="api" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></div>
+  <label for="lu">Username</label><input id="lu" autocomplete="username" autocapitalize="characters"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password">
+  <div class="row"><button id="lb">Log in</button></div><div class="err" id="le"></div>
+</section>
+<section id="vScan" class="hide">
+  <div class="card">
+    <div class="row" style="margin-top:0"><div style="flex:2"><label for="mode">Scan</label><select id="mode"><option value="auto">Automatic: anyone (cadet, officer, staff)</option><option value="cad">Cadets only</option><option value="off">Cadet Officers only</option><option value="stf">Training Team only</option></select></div>
+    <div style="flex:2"><label for="td">Training Day</label><select id="td"></select></div><div style="flex:2"><label for="st">Mark as</label><select id="st"><option value="">Present (auto Late)</option><option value="P">Present</option><option value="L">Late</option><option value="A">Absent</option></select></div></div>
+    <div id="scopeNote" class="note"></div>
+    <div id="qbar" class="row hide" style="align-items:center"><span id="qn" class="note" style="flex:2;color:var(--warn);font-weight:600"></span><button class="alt" id="sy" style="flex:0 0 auto">Sync now</button></div>
+  </div>
+  <div class="card">
+    <div id="view" class="hide"><video id="v" playsinline muted></video></div><canvas id="cv" class="hide"></canvas>
+    <div class="row"><button id="cam">Start camera</button><button class="alt" id="sw">Switch camera</button><button class="alt" id="tc">Light</button><button class="alt" id="pb">Take photo of QR</button><input id="ph" type="file" accept="image/*" capture="environment" class="hide"></div>
+    <div class="err" id="ce"></div>
+    <label for="sn">Scanner gun / type the number, then Enter</label><div class="row" style="margin-top:0"><input id="sn" autocomplete="off" autocapitalize="characters" placeholder="Student Number (Ex. 2501190)"><button id="go" style="flex:0 0 auto">Record</button></div>
+    <div id="res" class="idle">Ready. Show the QR code to the camera, or use the scanner gun.</div>
+  </div>
+  <div class="card"><div style="display:flex;justify-content:space-between"><b>Recent scans</b><span class="note" id="cnt"></span></div><table id="log"></table></div>
+  <div class="row"><button class="alt" id="out">Log out</button></div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';document.head.appendChild(s)"></script>
+<script>
+var $=function(i){return document.getElementById(i)},API="",TOKEN="",SI=null,SCOPE={},stream=null,facing="environment",busy=false,lastQ="",lastT=0,N={ok:0,bad:0};
+function store(k,v){try{if(v==null)return localStorage.getItem(k)||"";localStorage.setItem(k,v)}catch(e){return""}}
+(function init(){var h=new URLSearchParams(location.hash.replace(/^#/,"")||location.search.replace(/^\?/,""));
+  API=h.get("api")||store("api")||"";TOKEN=h.get("t")||"";if(API)store("api",API);
+  try{SCOPE=JSON.parse(h.get("sc")||"{}")}catch(e){SCOPE={}}
+  var m=h.get("m"),td=h.get("td");if(location.hash||location.search)history.replaceState(null,"",location.pathname);
+  window.__start={m:m,td:td};if(API)$("api").value=API;
+  if(TOKEN&&API)open2();else showLogin()})();
+function showLogin(){$("vLoad").classList.add("hide");$("who").textContent="Not logged in";$("vScan").classList.add("hide");$("vLogin").classList.remove("hide");$("apiRow").classList.toggle("hide",!!API&&/\/exec/.test(API)&&false)}
+async function call(fn,args){var r,ac=("AbortController" in window)?new AbortController():null,tm=ac?setTimeout(function(){ac.abort()},40000):0;try{if(navigator.onLine===false)throw 0;r=await fetch(API,{method:"POST",body:JSON.stringify({fn:fn,args:args||[]}),redirect:"follow",signal:ac?ac.signal:undefined});clearTimeout(tm)}catch(e){clearTimeout(tm);var ne=new Error("No connection to the portal. Check your internet and the portal address.");ne.net=true;throw ne}
+  var j;try{j=await r.json()}catch(e){throw new Error("The portal did not answer correctly. Check that the web app is deployed as a NEW VERSION and the address ends with /exec.")}
+  if(j.e){if(/SESSION:/.test(j.e)){TOKEN="";showLogin();$("le").textContent="Your session expired. Please log in again."}throw new Error(j.e.replace(/^.*SESSION:\s*/,""))}return j.v}
+$("lb").onclick=async function(){API=$("api").value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec/.test(API)&&!/^https:\/\/script\.googleusercontent\.com\//.test(API)){$("le").textContent="Paste the portal address (it ends with /exec).";return}
+  store("api",API);$("lb").disabled=true;$("le").textContent="";try{var r=await call("login",[$("lu").value.trim(),$("lp").value]);if(!r.ok){$("le").textContent=r.msg;return}TOKEN=r.token;$("lp").value="";$("vLogin").classList.add("hide");$("vLoad").classList.remove("hide");$("who").textContent="Opening...";await open2()}catch(e){$("le").textContent=e.message}finally{$("lb").disabled=false}};
+$("lp").addEventListener("keydown",function(e){if(e.key==="Enter")$("lb").click()});
+async function open2(){try{SI=await call("staffInit",[TOKEN])}catch(e){showLogin();$("le").textContent=e.message;return}
+  $("vLoad").classList.add("hide");$("vLogin").classList.add("hide");$("vScan").classList.remove("hide");$("who").textContent=SI.name+" | "+SI.sn;qShow();flush();
+  var cur=0,t=SI.today;SI.tds.forEach(function(d,i){if(d===t)cur=i+1});if(!cur)for(var i=0;i<SI.tds.length;i++)if(SI.tds[i]&&SI.tds[i]>t){cur=i+1;break}
+  $("td").innerHTML=SI.tds.map(function(d,i){return"<option value="+(i+1)+">TD "+(i+1)+(d?" ("+d+")":"")+"</option>"}).join("")+(SI.specials||[{id:16,name:"Orientation"},{id:17,name:"Special firing"}]).map(function(e){return"<option value="+e.id+">"+e.name+"</option>"}).join("");$("td").value=String(window.__start.td||cur||1);
+  $("mode").value="auto";if(!SI.staff){$("mode").value="cad";$("mode").querySelector('[value=off]').remove();$("mode").querySelector('[value=auto]').remove()}else if(window.__start.m==="off")$("mode").value="off";
+  if(!SI.approver)$("mode").querySelector('[value=stf]').remove();else if(window.__start.m==="stf")$("mode").value="stf";
+  $("scopeNote").textContent=SI.full?"You can scan every company.":SCOPE&&SCOPE.help?"Helping "+SCOPE.company+" Company.":"You can scan your own company only.";
+  if(!("ontouchstart" in window))$("sn").focus()}
+function say(cls,t){var r=$("res");r.className=cls;r.textContent=t}
+function beep(ok){try{navigator.vibrate&&navigator.vibrate(ok?60:[80,60,80])}catch(e){}try{var A=window.AudioContext||window.webkitAudioContext,c=new A(),o=c.createOscillator(),g=c.createGain();o.frequency.value=ok?880:220;g.gain.value=.1;o.connect(g);g.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close()},ok?120:260)}catch(e){}}
+// ---- offline queue: when there is no signal the scan is kept on this phone with its real day and time, and sent when the signal is back ----
+var QK="scanQ",syncing=false;
+function qGet(){try{return JSON.parse(store(QK)||"[]")}catch(e){return[]}}
+function qSet(a){store(QK,JSON.stringify(a));qShow()}
+function qShow(){var n=qGet().length;$("qbar").classList.toggle("hide",!n);$("qn").textContent=n?n+" scan"+(n>1?"s":"")+" saved on this phone, waiting for signal":""}
+function nowPH(){var p=new Date().toLocaleString("sv-SE",{timeZone:"Asia/Manila"});return{d:p.slice(0,10),t:p.slice(11,16)}}
+function busyErr(e){return /Could not obtain lock|Lock timeout|busy right now/i.test((e&&e.message)||"")}   // the portal was busy: nothing was recorded, so the scan is kept and sent again
+function sendEntry(q){return q.m==="auto"?call("attAuto",[TOKEN,q.raw,q.td,q.sc||{},q.st,{d:q.d,t:q.t}]):q.m==="stf"?call("staffAttMark",[TOKEN,q.raw,q.td,q.st,{d:q.d,t:q.t}]):q.off?call("officerMark",[TOKEN,q.raw,q.td,q.st,{d:q.d,t:q.t}]):call("markAttendance",[TOKEN,q.raw,q.td,q.sc||{},q.st,{d:q.d,t:q.t}])}
+async function flush(){if(syncing||!TOKEN||!API)return;var Q=qGet();if(!Q.length)return;syncing=true;var done=0;
+  try{while(Q.length){var q=Q[0],r;try{r=await sendEntry(q)}catch(e){if(e.net||busyErr(e)||/SESSION|expired/i.test(e.message))break;r={ok:false,msg:e.message}}
+    Q.shift();qSet(Q);done++;if(r.name&&r.msg){var pn2=nmFmt(r.name);r.msg=String(r.msg).split(r.name).join(pn2);r.name=pn2}var hm2=human(r,q);if(hm2)r.msg=hm2;add(r.ok?(r.name||q.raw):q.raw,"Synced "+q.t+": "+r.msg,!r.ok?"no":r.dup?"w":"ok");if(r.ok&&!r.dup)N.ok++;else N.bad++}
+  }finally{syncing=false}
+  if(done){$("cnt").textContent=N.ok+" recorded | "+N.bad+" with problems";if(!Q.length)say("ok","Back online: "+done+" saved scan"+(done>1?"s were":" was")+" sent to the portal.")}qShow()}
+function nmFmt(n){n=String(n||"").trim();if(!n||n.indexOf(",")<0)return n;var a=n.split(","),L=a[0].trim().split(/\s+/),rk="";if(L.length>1&&(/\//.test(L[0])||/^(GEN|COL|LTC|MAJ|CPT|LT|1LT|2LT|CSM|SGM|MSG|SFC|SSG|SGT|CPL|PFC|PVT|CDT)$/.test(L[0])))rk=L.shift();var F=a.slice(1).join(" ").trim().split(/\s+/);if(F.length>1&&/^[A-Z]\.?$/.test(F[F.length-1]))F.pop();var tc=function(x){return x.toLowerCase().replace(/(^|[\s-])([a-z])/g,function(m,p,c){return p+c.toUpperCase()})};return(rk?rk+" ":"")+tc(F.join(" "))+" "+tc(L.join(" "))}
+function t12(t){var m=/^(\d{1,2}):(\d{2})/.exec(String(t||""));if(!m)return t||"";var h=Number(m[1]);return(h%12||12)+":"+m[2]+" "+(h<12?"AM":"PM")}
+// the message shown after a scan: "Cadet Juan Dela Cruz is PRESENT. Time in: 6:30 AM (TD 3)"
+function human(r,q){if(!r||!r.ok||r.dup||!r.name)return null;var md=q.m,kind=r.kind||(md==="off"?"officer":md==="stf"?"staff":"cadet"),who=(kind==="cadet"?"Cadet ":"")+nmFmt(r.name),o=$("td").options[$("td").selectedIndex],tdl=(o?o.textContent:"").split(" (")[0],res=r.result,tm=t12(q.t);
+  if(res==="IN")return who+" is "+(/LATE/.test(r.msg||"")?"LATE":"PRESENT")+". Time in: "+tm+" ("+tdl+"). Scan again at the end for time out.";
+  if(res==="OUT")return who+": Time out "+tm+" ("+tdl+"). Attendance complete.";
+  if(res==="P"||res==="L")return who+" is "+(res==="L"?"LATE":"PRESENT")+" at "+tm+" ("+tdl+").";
+  if(res==="A")return who+" is ABSENT ("+tdl+").";if(res==="E")return who+" is EXCUSED ("+tdl+").";return null}
+async function record(raw){raw=String(raw||"").trim();if(!raw||busy)return;busy=true;var md=$("mode").value,off=md==="off",st=$("st").value,stv=st===""?null:st,nw=nowPH(),q={raw:raw,td:$("td").value,st:stv,sc:SCOPE||{},off:off,m:md,d:nw.d,t:nw.t};say("idle","Checking...");
+  try{await flush();var r=await sendEntry(q);
+    if(r&&r.name&&r.msg){var pn=nmFmt(r.name);r.msg=String(r.msg).split(r.name).join(pn);r.name=pn}var hm=human(r,q);if(hm)r.msg=hm;var good=r.ok&&!r.dup;say(!r.ok?"no":r.dup?"w":"ok",r.msg);beep(good);add(r.ok?(r.name||raw):raw,r.msg,!r.ok?"no":r.dup?"w":"ok");if(r.ok&&!r.dup)N.ok++;else N.bad++}
+  catch(e){if(e.net||busyErr(e)){var Q=qGet();Q.push(q);qSet(Q);var m=raw+(e.net?": NO SIGNAL. Saved on this phone (":": SYSTEM BUSY. Saved on this phone (")+q.t+"). It is sent by itself "+(e.net?"when the signal is back.":"again in a few seconds.");say("w",m);beep(true);add(raw,m,"w")}
+    else{say("no",e.message);beep(false);add(raw,e.message,"no");N.bad++}}
+  busy=false;$("sn").value="";$("cnt").textContent=N.ok+" recorded | "+N.bad+" with problems";if(!("ontouchstart" in window))$("sn").focus()}
+$("sy").onclick=function(){flush()};window.addEventListener("online",function(){flush()});setInterval(function(){if(qGet().length)flush()},15000);qShow();
+function add(n,m,c){var t=new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}),tr=document.createElement("tr");tr.innerHTML='<td style="width:78px;color:var(--mut)">'+t+"</td><td></td>";tr.children[1].textContent=m;tr.children[1].style.color=c==="ok"?"var(--ok)":c==="w"?"var(--warn)":"var(--bad)";var L=$("log");L.insertBefore(tr,L.firstChild);while(L.rows.length>30)L.deleteRow(30)}
+$("sn").addEventListener("input",function(){this.value=this.value.toUpperCase().replace(/\s/g,"")});$("sn").addEventListener("keydown",function(e){if(e.key==="Enter"&&this.value)record(this.value)});$("go").onclick=function(){if($("sn").value)record($("sn").value)};
+// scanner gun: any typing goes to the box
+document.addEventListener("keydown",function(e){var t=e.target.tagName;if(t==="INPUT"||t==="SELECT"||t==="TEXTAREA"||e.ctrlKey||e.metaKey||e.altKey||$("vScan").classList.contains("hide"))return;if(e.key&&e.key.length===1)$("sn").focus()});
+// live camera
+var det=null;try{if("BarcodeDetector" in window)det=new BarcodeDetector({formats:["qr_code"]})}catch(e){det=null}
+var cx=$("cv").getContext("2d",{willReadFrequently:true});
+function stop(){if(stream)stream.getTracks().forEach(function(t){t.stop()});stream=null;$("view").classList.add("hide");$("cam").textContent="Start camera"}
+function camHelp(e){var n=e&&e.name||"",ua=navigator.userAgent||"",inApp=/FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|MicroMessenger|; wv\)/i.test(ua);
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return(inApp?"This app's built-in browser does not allow the camera. Open this page in Chrome or Safari (tap the menu, then Open in browser).":"This browser does not allow the camera here (the page must be opened with https). Use Chrome or Safari.");
+  if(n==="NotAllowedError"||n==="SecurityError")return"Camera permission was denied. Tap the lock icon beside the address, allow the Camera, then press Start camera again."+(inApp?" If it keeps failing, open this page in Chrome or Safari.":"");
+  if(n==="NotFoundError"||n==="DevicesNotFoundError")return"No camera found on this device.";
+  if(n==="NotReadableError"||n==="TrackStartError")return"The camera is being used by another app or tab. Close it, then press Start camera again.";
+  return(e&&e.message)||"Could not open the camera."}
+async function getCam(){var tries=[{video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false},{video:{facingMode:facing},audio:false},{video:true,audio:false}],last=null;
+  for(var i=0;i<tries.length;i++){try{return await navigator.mediaDevices.getUserMedia(tries[i])}catch(e){last=e;if(e&&(e.name==="NotAllowedError"||e.name==="SecurityError"||e.name==="NotFoundError"||e.name==="NotReadableError"))break}}throw last||new Error("Could not open the camera.")}
+async function start(){$("ce").textContent="";stop();
+  try{if(!det&&typeof jsQR==="undefined")throw new Error("The QR reader did not load. Check your internet, then reload this page. You can still use \"Take photo of QR\" or type the number.");
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw {name:"NoMedia"};
+    stream=await getCam();var v=$("v");v.setAttribute("playsinline","");v.muted=true;v.srcObject=stream;$("view").classList.remove("hide");await v.play();$("cam").textContent="Stop camera";tick()}
+  catch(e){try{if(stream)stream.getTracks().forEach(function(t){t.stop()})}catch(x){}stream=null;$("view").classList.add("hide");$("cam").textContent="Start camera";$("ce").textContent=camHelp(e)+"\nYou can still use \"Take photo of QR\" or a scanner gun."}}
+async function tick(){if(!stream)return;var v=$("v");if(v.readyState>=2&&v.videoWidth&&!busy){var txt=null;try{if(det){var rs=await det.detect(v);if(rs.length)txt=rs[0].rawValue}else{var c=$("cv");c.width=v.videoWidth;c.height=v.videoHeight;cx.drawImage(v,0,0);var im=cx.getImageData(0,0,c.width,c.height),q=jsQR(im.data,im.width,im.height);if(q)txt=q.data}}catch(e){}
+    if(!txt&&det&&typeof jsQR!=="undefined"){var c2=$("cv");c2.width=v.videoWidth;c2.height=v.videoHeight;cx.drawImage(v,0,0);var im2=cx.getImageData(0,0,c2.width,c2.height),q2=jsQR(im2.data,im2.width,im2.height);if(q2)txt=q2.data}
+    if(txt&&(txt!==lastQ||Date.now()-lastT>3500)){lastQ=txt;lastT=Date.now();record(txt)}}
+  setTimeout(function(){requestAnimationFrame(tick)},det?120:60)}
+$("cam").onclick=function(){stream?stop():start()};$("sw").onclick=function(){facing=facing==="environment"?"user":"environment";if(stream)start()};
+$("tc").onclick=async function(){try{var t=stream&&stream.getVideoTracks()[0];if(!t||!(t.getCapabilities&&t.getCapabilities().torch))throw 0;this.dataset.on=this.dataset.on?"":"1";await t.applyConstraints({advanced:[{torch:!!this.dataset.on}]})}catch(e){$("ce").textContent="This phone / browser does not allow the light here."}};
+// photo of a QR (works even where the live camera does not)
+function loadImg(f){return new Promise(function(ok,no){var u=URL.createObjectURL(f),i=new Image();i.onload=function(){URL.revokeObjectURL(u);ok(i)};i.onerror=function(){no(new Error("Image format not supported."))};i.src=u})}
+async function fromPhoto(f){var im=await loadImg(f),w=im.naturalWidth,h=im.naturalHeight;if(det){try{var rs=await det.detect(im);if(rs.length&&rs[0].rawValue)return rs[0].rawValue}catch(e){}}
+  var boxes=[null,[.15,.15,.7,.7],[0,0,.6,.6],[.4,0,.6,.6],[0,.4,.6,.6],[.4,.4,.6,.6]],sizes=[1400,900,600,380];
+  for(var b=0;b<boxes.length;b++)for(var s=0;s<sizes.length;s++){var bx=boxes[b],sx=0,sy=0,sw=w,sh=h;if(bx){sx=bx[0]*w;sy=bx[1]*h;sw=bx[2]*w;sh=bx[3]*h}var k=sizes[s]/Math.max(sw,sh),c=document.createElement("canvas");c.width=Math.round(sw*k);c.height=Math.round(sh*k);var x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,sx,sy,sw,sh,0,0,c.width,c.height);var d=x.getImageData(0,0,c.width,c.height),q=jsQR(d.data,d.width,d.height,{inversionAttempts:"attemptBoth"});if(q&&q.data)return q.data;await new Promise(function(r){setTimeout(r,0)})}
+  return null}
+$("pb").onclick=function(){$("ph").click()};$("ph").onchange=async function(){var f=this.files[0];this.value="";if(!f)return;say("idle","Reading photo...");try{var t=await fromPhoto(f);if(t)record(t);else say("no","No QR found. Fill the frame with only the QR, hold steady, avoid glare, or type the number.")}catch(e){say("no",e.message)}};
+$("out").onclick=function(){if(qGet().length&&!confirm("There are "+qGet().length+" scans still waiting to be sent. They stay on this phone and are sent after you log in again. Log out now?"))return;stop();TOKEN="";showLogin()};
+$("mode").onchange=function(){$("sn").placeholder=this.value==="off"?"Username (rank and last name)":this.value==="stf"?"Username (rank and last name)":this.value==="auto"?"Student Number or username":"Student Number (Ex. 2501190)"};
+// PNC: numbers and usernames are typed as they are (capital letters, no spaces)
+document.addEventListener("input",function(e){var t=e.target;if(!t||t.id!=="sn")return;var u=t.value.toUpperCase().replace(/\s/g,"");if(u!==t.value)t.value=u},true);
+</script></body></html>
